@@ -1,0 +1,1788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Domino Club — Real-Time Multiplayer Dominoes</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --felt-dark: #143d29;
+      --felt-mid: #1b5137;
+      --felt-light: #236646;
+      --wood-dark: #2c1810;
+      --wood-mid: #4a2a1b;
+      --wood-light: #6d3f29;
+      --ivory: #fdfbf5;
+      --ivory-edge: #dcd5c4;
+      --gold: #eab308;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--wood-dark);
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      height: 100dvh;
+      width: 100vw;
+    }
+
+    .font-display {
+      font-family: 'Playfair Display', serif;
+    }
+
+    /* Rich Tabletop Felt & Wood Frame */
+    .table-surface {
+      background:
+        radial-gradient(circle at 50% 45%, rgba(39, 114, 78, 0.92) 0%, rgba(23, 72, 48, 0.96) 55%, rgba(12, 42, 27, 1) 100%),
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 2px, transparent 2px, transparent 6px);
+      box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.75);
+    }
+
+    .wood-rail {
+      background: linear-gradient(180deg, #5c3320 0%, #3d2013 50%, #27130a 100%);
+      border-bottom: 3px solid #1a0c06;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    .wood-tray {
+      background: linear-gradient(0deg, #27130a 0%, #3f2113 70%, #58311e 100%);
+      border-top: 3px solid #75432a;
+      box-shadow: 0 -8px 25px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Domino Tile Styling */
+    .domino-tile {
+      background: linear-gradient(145deg, #ffffff 0%, #f6f2e6 75%, #e7decb 100%);
+      border-radius: 7px;
+      border: 1.5px solid #cfc4ae;
+      box-shadow:
+        0 3px 0 #b8ab92,
+        0 6px 12px rgba(0, 0, 0, 0.45),
+        inset 0 1px 1px rgba(255, 255, 255, 0.9);
+      position: relative;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+
+    .domino-tile.playable {
+      cursor: pointer;
+      border-color: #facc15;
+      box-shadow:
+        0 4px 0 #b8ab92,
+        0 0 16px rgba(250, 204, 21, 0.65),
+        inset 0 1px 1px rgba(255, 255, 255, 1);
+    }
+
+    .domino-tile.playable:hover {
+      transform: translateY(-10px) scale(1.04);
+    }
+
+    .domino-tile.selected {
+      transform: translateY(-14px) scale(1.06) !important;
+      border-color: #38bdf8;
+      box-shadow:
+        0 6px 0 #94a3b8,
+        0 0 22px rgba(56, 189, 248, 0.9),
+        inset 0 1px 2px #fff;
+      z-index: 20;
+    }
+
+    .domino-tile.unplayable {
+      opacity: 0.62;
+      filter: brightness(0.92);
+    }
+
+    .domino-back {
+      background: linear-gradient(145deg, #2d1a12 0%, #1c0f0a 100%);
+      border: 1.5px solid #593625;
+      border-radius: 5px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(234, 179, 8, 0.18);
+    }
+
+    /* Pip Colors (Traditional Tournament Domino Colors) */
+    .pip-1 { fill: #dc2626; } /* Red */
+    .pip-2 { fill: #16a34a; } /* Green */
+    .pip-3 { fill: #db2777; } /* Magenta/Pink */
+    .pip-4 { fill: #92400e; } /* Brown */
+    .pip-5 { fill: #2563eb; } /* Royal Blue */
+    .pip-6 { fill: #d97706; } /* Amber/Gold */
+
+    /* Board Drop Targets */
+    .drop-target {
+      border: 2.5px dashed rgba(250, 204, 21, 0.85);
+      background: rgba(250, 204, 21, 0.16);
+      border-radius: 8px;
+      animation: pulseTarget 1.4s infinite ease-in-out;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .drop-target:hover, .drop-target.drag-over {
+      background: rgba(250, 204, 21, 0.36);
+      border-color: #fef08a;
+      transform: scale(1.06);
+      box-shadow: 0 0 20px rgba(250, 204, 21, 0.6);
+    }
+
+    @keyframes pulseTarget {
+      0%, 100% { opacity: 0.7; transform: scale(0.97); }
+      50% { opacity: 1; transform: scale(1.02); }
+    }
+
+    @keyframes tileSlam {
+      0% { transform: scale(1.32); opacity: 0.4; }
+      70% { transform: scale(0.96); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .animate-slam {
+      animation: tileSlam 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes floatEmote {
+      0% { opacity: 0; transform: translateY(10px) scale(0.7); }
+      15% { opacity: 1; transform: translateY(0px) scale(1.1); }
+      80% { opacity: 1; transform: translateY(-8px) scale(1); }
+      100% { opacity: 0; transform: translateY(-20px) scale(0.9); }
+    }
+
+    .emote-bubble {
+      animation: floatEmote 3.2s ease-out forwards;
+    }
+
+    /* Hide scrollbars cleanly */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden select-none">
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 1: LANDING / LOBBY MENU                              -->
+  <!-- ========================================================= -->
+  <div id="view-home" class="table-surface flex-1 flex flex-col items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-md bg-stone-900/90 backdrop-blur-md border border-amber-500/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
+      <!-- Header -->
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-stone-950 shadow-lg mb-3">
+          <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="4" y="2" width="16" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/>
+            <line x1="4" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="2"/>
+            <circle cx="9" cy="7" r="1.5"/>
+            <circle cx="15" cy="7" r="1.5"/>
+            <circle cx="12" cy="17" r="1.8"/>
+          </svg>
+        </div>
+        <h1 class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-amber-100">Domino Club</h1>
+        <p class="text-stone-400 text-sm mt-1">Real-Time Multiplayer Draw Dominoes (2–4 Players)</p>
+      </div>
+
+      <!-- Connection Status Pill -->
+      <div class="flex items-center justify-center mb-5">
+        <span id="auth-status-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-stone-800 text-amber-300 border border-stone-700">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          Connecting to game server...
+        </span>
+      </div>
+
+      <!-- Player Name Input -->
+      <div class="mb-5">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-stone-400 mb-1.5">Your Table Name</label>
+        <input id="input-player-name" type="text" maxlength="16" placeholder="Enter your nickname"
+          class="w-full px-4 py-3 rounded-xl bg-stone-800/90 border border-stone-700 text-white placeholder-stone-500 focus:outline-none focus:border-amber-400 transition font-medium" />
+      </div>
+
+      <!-- Create Room Section -->
+      <div class="bg-stone-800/60 border border-stone-700/80 rounded-xl p-4 mb-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-sm font-semibold text-amber-200">Host a New Table</span>
+          <div class="flex items-center gap-2">
+            <label class="text-xs text-stone-400">Target Score:</label>
+            <select id="select-target-score" class="bg-stone-900 border border-stone-700 rounded-lg px-2.5 py-1 text-xs font-bold text-amber-300 focus:outline-none focus:border-amber-400">
+              <option value="50">50 pts (Quick)</option>
+              <option value="100" selected>100 pts (Standard)</option>
+              <option value="150">150 pts (Classic)</option>
+            </select>
+          </div>
+        </div>
+        <button id="btn-create-room" disabled
+          class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-stone-950 font-bold text-sm shadow-lg shadow-amber-900/30 transition transform active:scale-[0.98]">
+          Create Private Room
+        </button>
+      </div>
+
+      <!-- Divider -->
+      <div class="relative flex py-2 items-center mb-4">
+        <div class="flex-grow border-t border-stone-700"></div>
+        <span class="flex-shrink mx-3 text-xs uppercase tracking-widest text-stone-500 font-semibold">or join friend</span>
+        <div class="flex-grow border-t border-stone-700"></div>
+      </div>
+
+      <!-- Join Room Section -->
+      <div class="flex gap-2">
+        <input id="input-room-code" type="text" maxlength="6" placeholder="ROOM CODE"
+          class="flex-1 px-4 py-3 rounded-xl bg-stone-800/90 border border-stone-700 text-center uppercase tracking-[0.25em] font-extrabold text-amber-300 placeholder-stone-600 focus:outline-none focus:border-amber-400 transition" />
+        <button id="btn-join-room" disabled
+          class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-lg transition transform active:scale-[0.98]">
+          Join
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2: WAITING ROOM / SEAT SELECTION                     -->
+  <!-- ========================================================= -->
+  <div id="view-lobby" class="hidden table-surface flex-1 flex flex-col items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-lg bg-stone-900/95 backdrop-blur-md border border-amber-500/30 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-stone-800 pb-4 mb-5">
+        <div>
+          <span class="text-xs uppercase tracking-wider text-stone-400 font-semibold">Room Code</span>
+          <div class="flex items-center gap-2 mt-0.5">
+            <span id="lobby-room-code" class="text-2xl sm:text-3xl font-extrabold tracking-[0.2em] text-amber-400">-----</span>
+            <button id="btn-copy-code" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-xs font-semibold text-stone-200 transition">
+              Copy Code
+            </button>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="text-xs text-stone-400 block">Target Score</span>
+          <span id="lobby-target-score" class="text-lg font-bold text-emerald-400">100 pts</span>
+        </div>
+      </div>
+
+      <!-- Seats List -->
+      <div class="mb-5">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-stone-400">Players at Table (<span id="lobby-player-count">1</span>/4)</span>
+          <span class="text-xs text-stone-400">2 to 4 players required</span>
+        </div>
+        <div id="lobby-seats-list" class="space-y-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Host Controls -->
+      <div id="lobby-host-controls" class="space-y-2.5">
+        <div class="flex gap-2">
+          <button id="btn-add-bot" class="flex-1 py-2.5 px-3 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-300 font-semibold text-xs sm:text-sm transition">
+            + Add AI Bot
+          </button>
+          <button id="btn-start-game" class="flex-[1.5] py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 disabled:opacity-40 text-white font-bold text-sm shadow-lg transition">
+            Start Match
+          </button>
+        </div>
+      </div>
+
+      <!-- Guest Waiting Banner -->
+      <div id="lobby-guest-banner" class="hidden text-center py-3 px-4 rounded-xl bg-stone-800/80 border border-stone-700 text-sm text-amber-200">
+        Waiting for the room host to start the match...
+      </div>
+
+      <button id="btn-leave-lobby" class="mt-4 w-full py-2 text-xs text-stone-400 hover:text-rose-400 font-medium transition">
+        Leave Room
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 3: ACTIVE DOMINOES TABLE                             -->
+  <!-- ========================================================= -->
+  <div id="view-game" class="hidden flex-1 flex flex-col h-full w-full overflow-hidden">
+
+    <!-- Top Wooden Rail: Room Info, Scoreboard Pills, Audio & Rules -->
+    <header class="wood-rail px-3 py-2 flex items-center justify-between gap-2 z-30 shrink-0">
+      <div class="flex items-center gap-2">
+        <button id="btn-leave-game" title="Leave Table" class="p-2 rounded-lg bg-stone-900/70 hover:bg-rose-950 text-stone-300 hover:text-rose-300 border border-stone-700/70 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+          </svg>
+        </button>
+        <div class="hidden sm:block">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-bold text-amber-400 tracking-wider" id="game-room-code">ROOM</span>
+            <span class="text-[11px] px-1.5 py-0.5 rounded bg-stone-900/80 text-stone-300 border border-stone-700" id="game-target-badge">Goal: 100</span>
+          </div>
+          <span class="text-[11px] text-stone-400" id="game-round-label">Round 1</span>
+        </div>
+      </div>
+
+      <!-- Live Scoreboard Strip -->
+      <div id="game-scoreboard" class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-[65vw] sm:max-w-none">
+        <!-- Player score badges injected here -->
+      </div>
+
+      <!-- Right Utility Buttons -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-rules" title="Game Rules" class="p-2 rounded-lg bg-stone-900/70 hover:bg-stone-800 text-amber-300 border border-stone-700/70 transition text-xs font-bold">
+          ?
+        </button>
+        <button id="btn-mute" title="Toggle Sound" class="p-2 rounded-lg bg-stone-900/70 hover:bg-stone-800 text-stone-200 border border-stone-700/70 transition">
+          <svg id="icon-sound-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+          </svg>
+          <svg id="icon-sound-off" class="w-4 h-4 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Felt Table Area -->
+    <main class="table-surface relative flex-1 flex flex-col justify-between overflow-hidden">
+
+      <!-- Opponent Seats Area (Top / Left / Right indicators) -->
+      <div id="opponents-bar" class="w-full px-3 pt-2 flex items-start justify-around gap-2 z-20 pointer-events-none">
+        <!-- Opponent hand backs & turn indicators rendered dynamically -->
+      </div>
+
+      <!-- Turn Banner & Boneyard Pill -->
+      <div class="absolute top-20 sm:top-24 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 pointer-events-none">
+        <div id="turn-indicator-pill" class="px-4 py-1.5 rounded-full bg-stone-950/85 backdrop-blur-md border border-amber-500/40 shadow-lg flex items-center gap-2">
+          <span id="turn-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+          <span id="turn-text" class="text-xs sm:text-sm font-bold text-amber-100 tracking-wide">Waiting...</span>
+        </div>
+        <div class="px-3 py-1.5 rounded-full bg-stone-900/85 border border-stone-700 text-xs font-semibold text-stone-300 shadow">
+          Boneyard: <span id="boneyard-count" class="text-amber-400 font-bold">0</span>
+        </div>
+      </div>
+
+      <!-- Center Domino Board Canvas (Pan/Zoom/Auto-fit Container) -->
+      <div id="board-viewport" class="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden touch-pan-x touch-pan-y">
+        <div id="board-stage" class="relative transition-transform duration-300 ease-out origin-center">
+          <!-- Dominoes and Left/Right drop targets rendered here -->
+        </div>
+      </div>
+
+      <!-- Quick Emote & Chat Floating Bar -->
+      <div class="absolute bottom-2 right-3 z-20 flex items-center gap-1.5">
+        <div id="emote-picker" class="hidden flex items-center gap-1 bg-stone-900/95 border border-stone-700 rounded-full px-2.5 py-1 shadow-xl">
+          <button class="emote-btn hover:scale-125 transition text-lg px-1" data-emote="👏">👏</button>
+          <button class="emote-btn hover:scale-125 transition text-lg px-1" data-emote="🔥">🔥</button>
+          <button class="emote-btn hover:scale-125 transition text-lg px-1" data-emote="😅">😅</button>
+          <button class="emote-btn hover:scale-125 transition text-lg px-1" data-emote="🤔">🤔</button>
+          <button class="emote-btn hover:scale-125 transition text-lg px-1" data-emote="👑">👑</button>
+          <button class="emote-btn hover:scale-125 transition text-xs font-bold bg-stone-800 text-amber-300 px-2 py-1 rounded-full ml-1" data-emote="Nice play!">Nice!</button>
+          <button class="emote-btn hover:scale-125 transition text-xs font-bold bg-stone-800 text-rose-300 px-2 py-1 rounded-full" data-emote="Domino!">Domino!</button>
+        </div>
+        <button id="btn-toggle-emotes" title="Quick Chat & Emotes" class="w-9 h-9 rounded-full bg-stone-900/90 hover:bg-stone-800 border border-amber-500/40 text-amber-300 flex items-center justify-center shadow-lg transition">
+          💬
+        </button>
+      </div>
+
+      <!-- Last Action / Event Log Subtle Pill -->
+      <div id="last-action-pill" class="absolute bottom-2 left-3 z-20 px-3 py-1 rounded-full bg-stone-950/70 border border-stone-800 text-[11px] text-stone-300 max-w-[60vw] truncate pointer-events-none">
+        Match started!
+      </div>
+    </main>
+
+    <!-- Bottom Wooden Player Tray -->
+    <footer class="wood-tray px-3 pt-2.5 pb-3 sm:pb-4 z-30 shrink-0">
+      <div class="max-w-4xl mx-auto flex flex-col gap-2">
+        <!-- Action Controls Row (Draw / Pass / Play Hint) -->
+        <div class="flex items-center justify-between px-1">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-amber-200" id="my-seat-label">Your Hand</span>
+            <span class="text-[11px] text-stone-400" id="my-pip-total">(0 pips)</span>
+          </div>
+
+          <div id="player-action-buttons" class="flex items-center gap-2">
+            <button id="btn-draw-tile" class="hidden px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs shadow-md transition animate-bounce">
+              Draw from Boneyard
+            </button>
+            <button id="btn-pass-turn" class="hidden px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-md transition">
+              Pass Turn
+            </button>
+            <span id="play-instruction-hint" class="text-[11px] text-amber-300/90 font-medium">
+              Select a highlighted tile to play
+            </span>
+          </div>
+        </div>
+
+        <!-- Player Hand Tiles Strip -->
+        <div id="my-hand-container" class="flex items-center justify-center gap-2 sm:gap-3 min-h-[86px] sm:min-h-[98px] overflow-x-auto no-scrollbar py-1 px-2">
+          <!-- Interactive domino tiles rendered here -->
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: ROUND OVER / MATCH WINNER                          -->
+  <!-- ========================================================= -->
+  <div id="modal-round-summary" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-stone-900 border-2 border-amber-500/50 rounded-2xl p-6 shadow-2xl text-center">
+      <div id="summary-badge" class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2">
+        Round Complete
+      </div>
+      <h2 id="summary-title" class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">Player Wins Round!</h2>
+      <p id="summary-subtitle" class="text-stone-400 text-sm mb-5">Opponent remaining pips awarded.</p>
+
+      <!-- Round Breakdown Table -->
+      <div id="summary-breakdown" class="bg-stone-950/80 border border-stone-800 rounded-xl p-3 mb-5 space-y-2 text-left">
+        <!-- Rows injected dynamically -->
+      </div>
+
+      <div id="summary-host-actions" class="flex gap-2">
+        <button id="btn-next-round" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-bold text-sm shadow-lg transition">
+          Deal Next Round
+        </button>
+      </div>
+      <div id="summary-guest-wait" class="hidden text-xs text-amber-300 font-medium py-2">
+        Waiting for host to deal next round...
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: DRAW DOMINOES RULES                                -->
+  <!-- ========================================================= -->
+  <div id="modal-rules" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-stone-900 border border-stone-700 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display text-xl font-bold text-amber-300">Draw Dominoes Rules</h3>
+        <button id="btn-close-rules" class="text-stone-400 hover:text-white text-lg font-bold px-2">✕</button>
+      </div>
+      <ul class="space-y-2.5 text-xs sm:text-sm text-stone-300 leading-relaxed">
+        <li><strong class="text-amber-200">Setup:</strong> Double-six set (28 tiles). Players draw 7 tiles each (2 players) or 5 tiles each (3–4 players).</li>
+        <li><strong class="text-amber-200">Opening Play:</strong> The player holding the highest double (e.g., 6-6) plays first automatically.</li>
+        <li><strong class="text-amber-200">Matching & Doubles:</strong> Match an open end of the layout. Doubles are placed crosswise.</li>
+        <li><strong class="text-amber-200">Drawing:</strong> If you have no playable tile, you must draw from the boneyard until you draw a playable tile or the boneyard empties.</li>
+        <li><strong class="text-amber-200">Scoring:</strong> First player to empty their hand wins the round and scores the sum of all opponents' remaining pips. If the game locks (blocked), the player with the lowest pip count wins the difference.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- FIREBASE & GAME ENGINE MODULE                             -->
+  <!-- ========================================================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. WEB AUDIO API SOUND SYNTHESIZER (Tactile Ivory Clicks & Chimes)
+    // =========================================================================
+    class SoundEffects {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playTileClack() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // Sharp ivory transient click
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(920, now);
+        osc.frequency.exponentialRampToValueAtTime(180, now + 0.055);
+
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.065);
+
+        // Low wood table thud
+        const thud = this.ctx.createOscillator();
+        const thudGain = this.ctx.createGain();
+        thud.type = 'sine';
+        thud.frequency.setValueAtTime(145, now);
+        thud.frequency.exponentialRampToValueAtTime(55, now + 0.09);
+
+        thudGain.gain.setValueAtTime(0.35, now);
+        thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+
+        thud.connect(thudGain);
+        thudGain.connect(this.ctx.destination);
+        thud.start(now);
+        thud.stop(now + 0.1);
+      }
+
+      playDraw() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.08);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.095);
+      }
+
+      playYourTurn() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25].forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.09);
+          gain.gain.setValueAtTime(0.14, now + i * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.22);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.09);
+          osc.stop(now + i * 0.09 + 0.24);
+        });
+      }
+
+      playRoundWin() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.1);
+          gain.gain.setValueAtTime(0.22, now + i * 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.4);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.1);
+          osc.stop(now + i * 0.1 + 0.42);
+        });
+      }
+    }
+
+    const sfx = new SoundEffects();
+
+    // =========================================================================
+    // 2. FIREBASE INITIALIZATION & AUTHENTICATION (STRICT PATHS & AUTH GUARD)
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'domino-club-default';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let currentRoomCode = null;
+    let roomUnsubscribe = null;
+    let roomState = null;
+
+    // Local UI State
+    let selectedTileId = null;
+    let draggedTileId = null;
+    let lastBoardLength = 0;
+    let wasMyTurn = false;
+    let botTimer = null;
+
+    const ROOMS_COLLECTION = 'domino_rooms';
+
+    function getRoomDocRef(code) {
+      // Strictly adheres to /artifacts/{appId}/public/data/{collectionName}/{docId}
+      return doc(db, 'artifacts', appId, 'public', 'data', ROOMS_COLLECTION, code);
+    }
+
+    async function initFirebase() {
+      const statusBadge = document.getElementById('auth-status-badge');
+      try {
+        if (!firebaseConfig) {
+          throw new Error('Missing Firebase configuration.');
+        }
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        // Rule 3: Sign in with custom token first if available, else anonymous
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          if (user) {
+            statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Online & Ready`;
+            statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-700/60';
+            document.getElementById('btn-create-room').disabled = false;
+            document.getElementById('btn-join-room').disabled = false;
+          }
+        });
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Connection Error`;
+        showToast('Failed to connect to multiplayer server.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 3. DOMINOES LOGIC & ENGINE HELPERS
+    // =========================================================================
+    function generateDoubleSixSet() {
+      const tiles = [];
+      for (let a = 0; a <= 6; a++) {
+        for (let b = a; b <= 6; b++) {
+          tiles.push({ id: `${a}-${b}`, a, b });
+        }
+      }
+      return shuffleArray(tiles);
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 5; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function getPipSum(hand) {
+      return (hand || []).reduce((sum, t) => sum + t.a + t.b, 0);
+    }
+
+    function getValidMovesForTile(tile, leftEnd, rightEnd, boardEmpty) {
+      if (boardEmpty) return ['left'];
+      const sides = [];
+      if (tile.a === leftEnd || tile.b === leftEnd) sides.push('left');
+      if (tile.a === rightEnd || tile.b === rightEnd) sides.push('right');
+      return sides;
+    }
+
+    function hasAnyValidMove(hand, leftEnd, rightEnd, boardEmpty) {
+      if (boardEmpty) return hand.length > 0;
+      return hand.some(t => t.a === leftEnd || t.b === leftEnd || t.a === rightEnd || t.b === rightEnd);
+    }
+
+    /**
+     * Deals a new round:
+     * - 7 tiles per player for 2 players, 5 tiles per player for 3-4 players.
+     * - Automatically identifies the player with the highest double (or highest pip tile)
+     *   and places it to start the round cleanly per tournament rules.
+     */
+    function buildNewRoundState(players, roundNumber) {
+      const deck = generateDoubleSixSet();
+      const handSize = players.length === 2 ? 7 : 5;
+      const hands = {};
+
+      players.forEach((p) => {
+        hands[p.uid] = deck.splice(0, handSize);
+      });
+
+      // Find highest double among all dealt hands
+      let starterIndex = 0;
+      let openingTile = null;
+      let bestDoubleVal = -1;
+
+      players.forEach((p, idx) => {
+        hands[p.uid].forEach((tile) => {
+          if (tile.a === tile.b && tile.a > bestDoubleVal) {
+            bestDoubleVal = tile.a;
+            starterIndex = idx;
+            openingTile = tile;
+          }
+        });
+      });
+
+      // Fallback if no player holds any double: highest total pip tile starts
+      if (!openingTile) {
+        let bestPipSum = -1;
+        players.forEach((p, idx) => {
+          hands[p.uid].forEach((tile) => {
+            if (tile.a + tile.b > bestPipSum) {
+              bestPipSum = tile.a + tile.b;
+              starterIndex = idx;
+              openingTile = tile;
+            }
+          });
+        });
+      }
+
+      // Remove opening tile from starter's hand and place it on the board
+      const starterUid = players[starterIndex].uid;
+      hands[starterUid] = hands[starterUid].filter(t => t.id !== openingTile.id);
+
+      const board = [{
+        id: openingTile.id,
+        leftVal: openingTile.a,
+        rightVal: openingTile.b,
+        isDouble: openingTile.a === openingTile.b
+      }];
+
+      const nextTurnIndex = (starterIndex + 1) % players.length;
+
+      return {
+        status: 'playing',
+        roundNumber,
+        board,
+        leftEnd: openingTile.a,
+        rightEnd: openingTile.b,
+        boneyard: deck,
+        hands,
+        turnIndex: nextTurnIndex,
+        consecutivePasses: 0,
+        lastAction: `${players[starterIndex].name} opened with [${openingTile.a}|${openingTile.b}]!`,
+        roundSummary: null
+      };
+    }
+
+    // =========================================================================
+    // 4. MULTIPLAYER ROOM ACTIONS (FIRESTORE)
+    // =========================================================================
+    async function createRoom() {
+      if (!currentUser) return;
+      const nameInput = document.getElementById('input-player-name').value.trim();
+      const playerName = nameInput || `Player_${currentUser.uid.slice(0, 4)}`;
+      const targetScore = parseInt(document.getElementById('select-target-score').value, 10) || 100;
+
+      const code = generateRoomCode();
+      const ref = getRoomDocRef(code);
+
+      const initialData = {
+        roomCode: code,
+        hostUid: currentUser.uid,
+        targetScore,
+        status: 'lobby',
+        roundNumber: 1,
+        players: [{
+          uid: currentUser.uid,
+          name: playerName,
+          isBot: false,
+          score: 0
+        }],
+        board: [],
+        leftEnd: null,
+        rightEnd: null,
+        boneyard: [],
+        hands: {},
+        turnIndex: 0,
+        consecutivePasses: 0,
+        lastAction: 'Room created.',
+        emotes: {},
+        roundSummary: null,
+        updatedAt: Date.now()
+      };
+
+      try {
+        await setDoc(ref, initialData);
+        subscribeToRoom(code);
+        sfx.playDraw();
+      } catch (err) {
+        console.error('Create room failed:', err);
+        showToast('Could not create room. Try again.', 'error');
+      }
+    }
+
+    async function joinRoom() {
+      if (!currentUser) return;
+      const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+      if (code.length < 4) {
+        showToast('Enter a valid room code.', 'error');
+        return;
+      }
+
+      const nameInput = document.getElementById('input-player-name').value.trim();
+      const playerName = nameInput || `Player_${currentUser.uid.slice(0, 4)}`;
+
+      try {
+        const ref = getRoomDocRef(code);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          showToast(`Room "${code}" not found.`, 'error');
+          return;
+        }
+
+        const data = snap.data();
+        const existing = data.players.find(p => p.uid === currentUser.uid);
+
+        if (!existing) {
+          if (data.status !== 'lobby') {
+            showToast('Match is already in progress.', 'error');
+            return;
+          }
+          if (data.players.length >= 4) {
+            showToast('Room is full (max 4 players).', 'error');
+            return;
+          }
+          const updatedPlayers = [
+            ...data.players,
+            { uid: currentUser.uid, name: playerName, isBot: false, score: 0 }
+          ];
+          await updateDoc(ref, {
+            players: updatedPlayers,
+            updatedAt: Date.now()
+          });
+        }
+
+        subscribeToRoom(code);
+        sfx.playDraw();
+      } catch (err) {
+        console.error('Join room failed:', err);
+        showToast('Failed to join room.', 'error');
+      }
+    }
+
+    function subscribeToRoom(code) {
+      if (roomUnsubscribe) roomUnsubscribe();
+      currentRoomCode = code;
+      const ref = getRoomDocRef(code);
+
+      // Rule: Always provide error callback in onSnapshot
+      roomUnsubscribe = onSnapshot(ref, (docSnap) => {
+        if (!docSnap.exists()) {
+          showToast('Room was closed by host.', 'info');
+          leaveRoomLocal();
+          return;
+        }
+        roomState = docSnap.data();
+        renderApp();
+        checkBotTurn();
+      }, (err) => {
+        console.error('Room listener error:', err);
+        showToast('Lost connection to table.', 'error');
+      });
+    }
+
+    function leaveRoomLocal() {
+      if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
+      }
+      if (botTimer) clearTimeout(botTimer);
+      currentRoomCode = null;
+      roomState = null;
+      selectedTileId = null;
+      document.getElementById('view-lobby').classList.add('hidden');
+      document.getElementById('view-game').classList.add('hidden');
+      document.getElementById('modal-round-summary').classList.add('hidden');
+      document.getElementById('view-home').classList.remove('hidden');
+    }
+
+    async function leaveRoom() {
+      if (!currentUser || !roomState || !currentRoomCode) {
+        leaveRoomLocal();
+        return;
+      }
+      try {
+        const ref = getRoomDocRef(currentRoomCode);
+        const remaining = roomState.players.filter(p => p.uid !== currentUser.uid);
+        if (remaining.length === 0 || remaining.every(p => p.isBot)) {
+          // Mark closed if no human players remain
+          await updateDoc(ref, { players: [], status: 'closed' });
+        } else {
+          const newHost = roomState.hostUid === currentUser.uid
+            ? (remaining.find(p => !p.isBot)?.uid || remaining[0].uid)
+            : roomState.hostUid;
+          await updateDoc(ref, {
+            players: remaining,
+            hostUid: newHost,
+            updatedAt: Date.now()
+          });
+        }
+      } catch (e) {
+        console.warn('Leave cleanup error:', e);
+      }
+      leaveRoomLocal();
+    }
+
+    async function addBotPlayer() {
+      if (!roomState || roomState.hostUid !== currentUser?.uid) return;
+      if (roomState.players.length >= 4) return;
+
+      const botNames = ['Maestro Bot', 'Atlas AI', 'Vega Bot', 'Luna AI'];
+      const usedNames = new Set(roomState.players.map(p => p.name));
+      const botName = botNames.find(n => !usedNames.has(n)) || `Bot ${roomState.players.length + 1}`;
+
+      const updatedPlayers = [
+        ...roomState.players,
+        {
+          uid: `bot_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+          name: botName,
+          isBot: true,
+          score: 0
+        }
+      ];
+
+      await updateDoc(getRoomDocRef(currentRoomCode), {
+        players: updatedPlayers,
+        updatedAt: Date.now()
+      });
+      sfx.playDraw();
+    }
+
+    async function removePlayerSeat(uidToRemove) {
+      if (!roomState || roomState.hostUid !== currentUser?.uid) return;
+      const updatedPlayers = roomState.players.filter(p => p.uid !== uidToRemove);
+      await updateDoc(getRoomDocRef(currentRoomCode), {
+        players: updatedPlayers,
+        updatedAt: Date.now()
+      });
+    }
+
+    async function startMatch() {
+      if (!roomState || roomState.hostUid !== currentUser?.uid) return;
+      if (roomState.players.length < 2) {
+        showToast('Need at least 2 players to start.', 'error');
+        return;
+      }
+
+      const resetPlayers = roomState.players.map(p => ({ ...p, score: 0 }));
+      const roundData = buildNewRoundState(resetPlayers, 1);
+
+      await updateDoc(getRoomDocRef(currentRoomCode), {
+        players: resetPlayers,
+        ...roundData,
+        updatedAt: Date.now()
+      });
+      sfx.playTileClack();
+    }
+
+    async function dealNextRound() {
+      if (!roomState || roomState.hostUid !== currentUser?.uid) return;
+      if (roomState.status === 'match_over') {
+        // Restart brand new match
+        await startMatch();
+        return;
+      }
+      const nextRoundNum = (roomState.roundNumber || 1) + 1;
+      const roundData = buildNewRoundState(roomState.players, nextRoundNum);
+      await updateDoc(getRoomDocRef(currentRoomCode), {
+        ...roundData,
+        updatedAt: Date.now()
+      });
+      sfx.playTileClack();
+    }
+
+    // =========================================================================
+    // 5. CORE GAMEPLAY MOVES (PLAY, DRAW, PASS, ROUND SCORING)
+    // =========================================================================
+    async function executePlayTile(actorUid, tileId, side) {
+      if (!roomState || roomState.status !== 'playing') return;
+      const currentPlayer = roomState.players[roomState.turnIndex];
+      if (!currentPlayer || currentPlayer.uid !== actorUid) return;
+
+      const actorHand = [...(roomState.hands[actorUid] || [])];
+      const tileIdx = actorHand.findIndex(t => t.id === tileId);
+      if (tileIdx === -1) return;
+
+      const tile = actorHand[tileIdx];
+      const board = [...roomState.board];
+      let leftEnd = roomState.leftEnd;
+      let rightEnd = roomState.rightEnd;
+
+      // Orient tile properly for the chosen end
+      if (board.length === 0) {
+        board.push({
+          id: tile.id,
+          leftVal: tile.a,
+          rightVal: tile.b,
+          isDouble: tile.a === tile.b
+        });
+        leftEnd = tile.a;
+        rightEnd = tile.b;
+      } else if (side === 'left') {
+        if (tile.b === leftEnd) {
+          board.unshift({ id: tile.id, leftVal: tile.a, rightVal: tile.b, isDouble: tile.a === tile.b });
+          leftEnd = tile.a;
+        } else if (tile.a === leftEnd) {
+          board.unshift({ id: tile.id, leftVal: tile.b, rightVal: tile.a, isDouble: tile.a === tile.b });
+          leftEnd = tile.b;
+        } else {
+          return; // Invalid move
+        }
+      } else if (side === 'right') {
+        if (tile.a === rightEnd) {
+          board.push({ id: tile.id, leftVal: tile.a, rightVal: tile.b, isDouble: tile.a === tile.b });
+          rightEnd = tile.b;
+        } else if (tile.b === rightEnd) {
+          board.push({ id: tile.id, leftVal: tile.b, rightVal: tile.a, isDouble: tile.a === tile.b });
+          rightEnd = tile.a;
+        } else {
+          return; // Invalid move
+        }
+      }
+
+      actorHand.splice(tileIdx, 1);
+      const updatedHands = { ...roomState.hands, [actorUid]: actorHand };
+      selectedTileId = null;
+
+      // Check Domino (Empty Hand Win)
+      if (actorHand.length === 0) {
+        await finalizeRound(actorUid, 'domino', board, leftEnd, rightEnd, updatedHands);
+        return;
+      }
+
+      const nextTurnIndex = (roomState.turnIndex + 1) % roomState.players.length;
+      await updateDoc(getRoomDocRef(currentRoomCode), {
+        board,
+        leftEnd,
+        rightEnd,
+        hands: updatedHands,
+        turnIndex: nextTurnIndex,
+        consecutivePasses: 0,
+        lastAction: `${currentPlayer.name} played [${tile.a}|${tile.b}]`,
+        updatedAt: Date.now()
+      });
+    }
+
+    async function executeDrawTile(actorUid) {
+      if (!roomState || roomState.status !== 'playing') return;
+      const currentPlayer = roomState.players[roomState.turnIndex];
+      if (!currentPlayer || currentPlayer.uid !== actorUid) return;
+
+      const boneyard = [...(roomState.boneyard || [])];
+      if (boneyard.length === 0) return;
+
+      const drawnTile = boneyard.pop();
+      const actorHand = [...(roomState.hands[actorUid] || []), drawnTile];
+      const updatedHands = { ...roomState.hands, [actorUid]: actorHand };
+
+      await updateDoc(getRoomDocRef(currentRoomCode), {
+        boneyard,
+        hands: updatedHands,
+        lastAction: `${currentPlayer.name} drew a tile (${boneyard.length} left)`,
+        updatedAt: Date.now()
+      });
+      sfx.playDraw();
+    }
+
+    async function executePassTurn(actorUid) {
+      if (!roomState || roomState.status !== 'playing') return;
+      const currentPlayer = roomState.players[roomState.turnIndex];
+      if (!currentPlayer || currentPlayer.uid !== actorUid) return;
+
+      const newPasses = (roomState.consecutivePasses || 0) + 1;
+
+      // Check Blocked / Locked Game (all players passed consecutively with empty boneyard)
+      if (newPasses >= roomState.players.length && (roomState.boneyard || []).length === 0) {
+        await finalizeRound(null, 'blocked', roomState.board, roomState.leftEnd, roomState.rightEnd, roomState.hands);
+        return;
+      }
+
+      const nextTurnIndex = (roomState.turnIndex + 1) % roomState.players.length;
+      await updateDoc(getRoomDocRef(currentRoomCode), {
+        turnIndex: nextTurnIndex,
+        consecutivePasses: newPasses,
+        lastAction: `${currentPlayer.name} passed`,
+        updatedAt: Date.now()
+      });
+    }
+
+    async function finalizeRound(dominoWinnerUid, reason, board, leftEnd, rightEnd, hands) {
+      const players = roomState.players.map(p => ({ ...p }));
+      const pipCounts = players.map(p => ({
+        uid: p.uid,
+        name: p.name,
+        pips: getPipSum(hands[p.uid])
+      }));
+
+      let winner = null;
+      let pointsEarned = 0;
+
+      if (reason === 'domino') {
+        winner = players.find(p => p.uid === dominoWinnerUid);
+        pointsEarned = pipCounts
+          .filter(pc => pc.uid !== dominoWinnerUid)
+          .reduce((acc, pc) => acc + pc.pips, 0);
+      } else {
+        // Blocked game: player with strictly lowest pips wins difference
+        const sorted = [...pipCounts].sort((a, b) => a.pips - b.pips);
+        if (sorted[0].pips < sorted[1].pips) {
+          winner = players.find(p => p.uid === sorted[0].uid);
+          pointsEarned = sorted.slice(1).reduce((acc, pc) => acc + (pc.pips - sorted[0].pips), 0);
+        }
+      }
+
+      if (winner) {
+        winner.score += pointsEarned;
+      }
+
+      const matchWinner = players.find(p => p.score >= roomState.targetScore);
+      const nextStatus = matchWinner ? 'match_over' : 'round_over';
+
+      const summary = {
+        reason,
+        winnerUid: winner ? winner.uid : null,
+        winnerName: winner ? winner.name : 'Tie Game',
+        pointsEarned,
+        pipCounts,
+        matchWinnerName: matchWinner ? matchWinner.name : null
+      };
+
+      await updateDoc(getRoomDocRef(currentRoomCode), {
+        players,
+        board,
+        leftEnd,
+        rightEnd,
+        hands,
+        status: nextStatus,
+        roundSummary: summary,
+        lastAction: winner ? `${winner.name} won +${pointsEarned} pts!` : 'Round ended in a tie!',
+        updatedAt: Date.now()
+      });
+    }
+
+    async function sendEmote(emoteText) {
+      if (!currentUser || !roomState || !currentRoomCode) return;
+      const emotes = { ...(roomState.emotes || {}) };
+      emotes[currentUser.uid] = {
+        text: emoteText,
+        ts: Date.now()
+      };
+      await updateDoc(getRoomDocRef(currentRoomCode), { emotes });
+    }
+
+    // =========================================================================
+    // 6. SMART AI BOT ENGINE (RUNS ON HOST CLIENT)
+    // =========================================================================
+    function checkBotTurn() {
+      if (botTimer) clearTimeout(botTimer);
+      if (!roomState || roomState.status !== 'playing') return;
+      // Only the room host executes AI turns to avoid duplicate writes
+      if (roomState.hostUid !== currentUser?.uid) return;
+
+      const activePlayer = roomState.players[roomState.turnIndex];
+      if (!activePlayer || !activePlayer.isBot) return;
+
+      botTimer = setTimeout(async () => {
+        if (!roomState || roomState.status !== 'playing') return;
+        const curr = roomState.players[roomState.turnIndex];
+        if (!curr || curr.uid !== activePlayer.uid) return;
+
+        const botHand = roomState.hands[curr.uid] || [];
+        const boardEmpty = roomState.board.length === 0;
+
+        // Find all valid moves
+        const candidateMoves = [];
+        botHand.forEach(tile => {
+          const sides = getValidMovesForTile(tile, roomState.leftEnd, roomState.rightEnd, boardEmpty);
+          sides.forEach(side => {
+            // Heuristic: prioritize high pip count tiles and doubles to shed points
+            const weight = (tile.a + tile.b) + (tile.a === tile.b ? 6 : 0);
+            candidateMoves.push({ tile, side, weight });
+          });
+        });
+
+        if (candidateMoves.length > 0) {
+          candidateMoves.sort((a, b) => b.weight - a.weight);
+          const best = candidateMoves[0];
+          await executePlayTile(curr.uid, best.tile.id, best.side);
+        } else if ((roomState.boneyard || []).length > 0) {
+          await executeDrawTile(curr.uid);
+        } else {
+          await executePassTurn(curr.uid);
+        }
+      }, 950);
+    }
+
+    // =========================================================================
+    // 7. SVG DOMINO TILE RENDERER (CRISP PIPS & ORIENTATIONS)
+    // =========================================================================
+    const PIP_COORDS = {
+      0: [],
+      1: [[50, 50]],
+      2: [[26, 26], [74, 74]],
+      3: [[26, 26], [50, 50], [74, 74]],
+      4: [[26, 26], [74, 26], [26, 74], [74, 74]],
+      5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]],
+      6: [[26, 24], [74, 24], [26, 50], [74, 50], [26, 76], [74, 76]]
+    };
+
+    function renderHalfSvg(val) {
+      const coords = PIP_COORDS[val] || [];
+      const circles = coords.map(([cx, cy]) =>
+        `<circle cx="${cx}" cy="${cy}" r="10.5" class="pip-${val}" />`
+      ).join('');
+      return `<svg viewBox="0 0 100 100" class="w-full h-full">${circles}</svg>`;
+    }
+
+    /**
+     * Creates a DOM element for a domino tile.
+     * orientation: 'vertical' (for player hand & crosswise doubles) or 'horizontal' (for chain)
+     */
+    function createDominoElement(val1, val2, orientation = 'vertical', extraClasses = '') {
+      const el = document.createElement('div');
+      const isVertical = orientation === 'vertical';
+
+      el.className = `domino-tile flex ${isVertical ? 'flex-col' : 'flex-row'} items-center justify-between ${extraClasses}`;
+
+      el.innerHTML = `
+        <div class="${isVertical ? 'w-full h-1/2 p-1' : 'w-1/2 h-full p-1'} flex items-center justify-center">
+          ${renderHalfSvg(val1)}
+        </div>
+        <div class="${isVertical ? 'w-[78%] h-[1.5px]' : 'h-[78%] w-[1.5px]'} bg-stone-400/80 rounded-full shrink-0"></div>
+        <div class="${isVertical ? 'w-full h-1/2 p-1' : 'w-1/2 h-full p-1'} flex items-center justify-center">
+          ${renderHalfSvg(val2)}
+        </div>
+      `;
+      return el;
+    }
+
+    // =========================================================================
+    // 8. UI RENDERING ENGINE
+    // =========================================================================
+    function renderApp() {
+      if (!roomState || !currentUser) return;
+
+      if (roomState.status === 'lobby') {
+        renderLobby();
+        return;
+      }
+
+      // Show active game table
+      document.getElementById('view-home').classList.add('hidden');
+      document.getElementById('view-lobby').classList.add('hidden');
+      document.getElementById('view-game').classList.remove('hidden');
+
+      const activePlayer = roomState.players[roomState.turnIndex];
+      const isMyTurn = roomState.status === 'playing' && activePlayer && activePlayer.uid === currentUser.uid;
+
+      // Sound feedback on board updates & turn changes
+      if (roomState.board.length > lastBoardLength) {
+        sfx.playTileClack();
+      }
+      lastBoardLength = roomState.board.length;
+
+      if (isMyTurn && !wasMyTurn) {
+        sfx.playYourTurn();
+      }
+      wasMyTurn = isMyTurn;
+
+      renderHeaderAndScoreboard();
+      renderOpponentsBar();
+      renderBoardChain(isMyTurn);
+      renderPlayerHand(isMyTurn);
+      renderRoundSummaryModal();
+    }
+
+    function renderLobby() {
+      document.getElementById('view-home').classList.add('hidden');
+      document.getElementById('view-game').classList.add('hidden');
+      document.getElementById('modal-round-summary').classList.add('hidden');
+      document.getElementById('view-lobby').classList.remove('hidden');
+
+      document.getElementById('lobby-room-code').textContent = roomState.roomCode;
+      document.getElementById('lobby-target-score').textContent = `${roomState.targetScore} pts`;
+      document.getElementById('lobby-player-count').textContent = roomState.players.length;
+
+      const isHost = roomState.hostUid === currentUser.uid;
+      document.getElementById('lobby-host-controls').classList.toggle('hidden', !isHost);
+      document.getElementById('lobby-guest-banner').classList.toggle('hidden', isHost);
+
+      const addBotBtn = document.getElementById('btn-add-bot');
+      const startBtn = document.getElementById('btn-start-game');
+      addBotBtn.disabled = roomState.players.length >= 4;
+      startBtn.disabled = roomState.players.length < 2;
+
+      const seatsList = document.getElementById('lobby-seats-list');
+      seatsList.innerHTML = '';
+
+      for (let i = 0; i < 4; i++) {
+        const player = roomState.players[i];
+        const row = document.createElement('div');
+        if (player) {
+          const isMe = player.uid === currentUser.uid;
+          const isRoomHost = player.uid === roomState.hostUid;
+          row.className = 'flex items-center justify-between px-4 py-3 rounded-xl bg-stone-800/90 border border-stone-700';
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5">
+              <span class="w-7 h-7 rounded-full ${player.isBot ? 'bg-indigo-600' : 'bg-amber-500 text-stone-950'} font-extrabold text-xs flex items-center justify-center">
+                ${player.isBot ? 'AI' : player.name.charAt(0).toUpperCase()}
+              </span>
+              <div>
+                <span class="text-sm font-bold text-white">${escapeHtml(player.name)}</span>
+                ${isMe ? '<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">YOU</span>' : ''}
+                ${isRoomHost ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">HOST</span>' : ''}
+              </div>
+            </div>
+            ${isHost && !isMe ? `<button data-remove-uid="${player.uid}" class="remove-seat-btn text-xs text-rose-400 hover:text-rose-300 font-semibold px-2 py-1">Remove</button>` : '<span class="text-xs text-emerald-400 font-medium">Ready</span>'}
+          `;
+        } else {
+          row.className = 'flex items-center justify-between px-4 py-3 rounded-xl bg-stone-900/50 border border-dashed border-stone-800 text-stone-500 text-xs';
+          row.innerHTML = `<span>Seat ${i + 1} — Open for friend or AI bot</span><span>Empty</span>`;
+        }
+        seatsList.appendChild(row);
+      }
+
+      document.querySelectorAll('.remove-seat-btn').forEach(btn => {
+        btn.addEventListener('click', () => removePlayerSeat(btn.dataset.removeUid));
+      });
+    }
+
+    function renderHeaderAndScoreboard() {
+      document.getElementById('game-room-code').textContent = `ROOM: ${roomState.roomCode}`;
+      document.getElementById('game-target-badge').textContent = `Goal: ${roomState.targetScore}`;
+      document.getElementById('game-round-label').textContent = `Round ${roomState.roundNumber || 1}`;
+      document.getElementById('boneyard-count').textContent = (roomState.boneyard || []).length;
+      document.getElementById('last-action-pill').textContent = roomState.lastAction || '';
+
+      const activePlayer = roomState.players[roomState.turnIndex];
+      const turnText = document.getElementById('turn-text');
+      const turnDot = document.getElementById('turn-dot');
+
+      if (roomState.status === 'playing' && activePlayer) {
+        if (activePlayer.uid === currentUser.uid) {
+          turnText.textContent = 'YOUR TURN';
+          turnText.className = 'text-xs sm:text-sm font-extrabold text-emerald-300 tracking-wide';
+          turnDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping';
+        } else {
+          turnText.textContent = `${activePlayer.name}'s Turn`;
+          turnText.className = 'text-xs sm:text-sm font-bold text-amber-100 tracking-wide';
+          turnDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        }
+      } else {
+        turnText.textContent = 'Round Finished';
+      }
+
+      const scoreboard = document.getElementById('game-scoreboard');
+      scoreboard.innerHTML = roomState.players.map((p, idx) => {
+        const isTurn = idx === roomState.turnIndex && roomState.status === 'playing';
+        const isMe = p.uid === currentUser.uid;
+        return `
+          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border shrink-0 transition ${
+            isTurn
+              ? 'bg-amber-500/20 border-amber-400 text-white shadow'
+              : 'bg-stone-900/75 border-stone-700/80 text-stone-300'
+          }">
+            <span class="text-xs font-semibold truncate max-w-[75px]">${escapeHtml(isMe ? 'You' : p.name)}</span>
+            <span class="text-xs font-extrabold text-amber-400">${p.score}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderOpponentsBar() {
+      const bar = document.getElementById('opponents-bar');
+      bar.innerHTML = '';
+      const now = Date.now();
+
+      roomState.players.forEach((p, idx) => {
+        if (p.uid === currentUser.uid) return;
+        const count = (roomState.hands[p.uid] || []).length;
+        const isTurn = idx === roomState.turnIndex && roomState.status === 'playing';
+        const emoteObj = roomState.emotes && roomState.emotes[p.uid];
+        const showEmote = emoteObj && (now - emoteObj.ts < 3500);
+
+        const card = document.createElement('div');
+        card.className = `relative flex flex-col items-center px-3 py-1.5 rounded-xl backdrop-blur-sm border transition ${
+          isTurn
+            ? 'bg-stone-900/90 border-amber-400 shadow-lg shadow-amber-500/20'
+            : 'bg-stone-950/65 border-stone-800'
+        }`;
+
+        // Mini tile backs representing remaining hand count
+        const backsHtml = Array.from({ length: Math.min(count, 7) })
+          .map(() => `<span class="domino-back w-2.5 h-4 inline-block"></span>`)
+          .join('');
+
+        card.innerHTML = `
+          ${showEmote ? `<div class="emote-bubble absolute -bottom-9 px-2.5 py-1 rounded-full bg-white text-stone-950 font-bold text-xs shadow-xl whitespace-nowrap z-30">${escapeHtml(emoteObj.text)}</div>` : ''}
+          <div class="flex items-center gap-1.5 mb-1">
+            <span class="text-xs font-bold ${isTurn ? 'text-amber-300' : 'text-stone-200'}">${escapeHtml(p.name)}</span>
+            <span class="text-[10px] px-1.5 rounded bg-stone-800 text-amber-400 font-bold">${count}</span>
+          </div>
+          <div class="flex items-center gap-0.5">${backsHtml || '<span class="text-[10px] text-emerald-400 font-bold">DOMINO!</span>'}</div>
+        `;
+        bar.appendChild(card);
+      });
+    }
+
+    /**
+     * Renders the domino snake layout with crosswise doubles,
+     * interactive left/right drop targets, and automatic responsive scaling
+     * so long chains always fit cleanly inside the viewport.
+     */
+    function renderBoardChain(isMyTurn) {
+      const stage = document.getElementById('board-stage');
+      const viewport = document.getElementById('board-viewport');
+      stage.innerHTML = '';
+
+      const board = roomState.board || [];
+      if (board.length === 0) return;
+
+      // Determine playable ends for currently selected tile (or any valid tile if only 1 option)
+      const myHand = roomState.hands[currentUser.uid] || [];
+      const activeTile = myHand.find(t => t.id === selectedTileId) || null;
+      let validSides = [];
+
+      if (isMyTurn && activeTile) {
+        validSides = getValidMovesForTile(activeTile, roomState.leftEnd, roomState.rightEnd, false);
+      }
+
+      // Build serpentine / folded row layout so long chains wrap neatly on mobile & desktop
+      const maxCols = window.innerWidth < 640 ? 5 : 8;
+      const chainWrapper = document.createElement('div');
+      chainWrapper.className = 'flex flex-col items-center justify-center gap-3 p-6';
+
+      // Create ordered items list including optional Left and Right drop slots
+      const items = [];
+      if (isMyTurn && activeTile && validSides.includes('left')) {
+        items.push({ type: 'drop', side: 'left', matchVal: roomState.leftEnd });
+      }
+      board.forEach((bTile, i) => {
+        items.push({ type: 'tile', data: bTile, isNewest: i === 0 || i === board.length - 1 });
+      });
+      if (isMyTurn && activeTile && validSides.includes('right')) {
+        items.push({ type: 'drop', side: 'right', matchVal: roomState.rightEnd });
+      }
+
+      // Chunk into clean rows for visual legibility
+      const rows = [];
+      for (let i = 0; i < items.length; i += maxCols) {
+        rows.push(items.slice(i, i + maxCols));
+      }
+
+      rows.forEach((rowItems, rowIdx) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'flex items-center justify-center gap-1';
+
+        rowItems.forEach((item) => {
+          if (item.type === 'drop') {
+            const dropEl = document.createElement('button');
+            dropEl.className = 'drop-target w-14 h-9 sm:w-16 sm:h-10 flex flex-col items-center justify-center text-amber-200 font-extrabold text-[10px] sm:text-xs shadow-lg';
+            dropEl.innerHTML = `<span>PLAY</span><span class="text-[9px] text-amber-300/90">(${item.matchVal})</span>`;
+            dropEl.addEventListener('click', () => {
+              if (activeTile) {
+                executePlayTile(currentUser.uid, activeTile.id, item.side);
+              }
+            });
+
+            // Drag-and-drop support
+            dropEl.addEventListener('dragover', (e) => {
+              e.preventDefault();
+              dropEl.classList.add('drag-over');
+            });
+            dropEl.addEventListener('dragleave', () => dropEl.classList.remove('drag-over'));
+            dropEl.addEventListener('drop', (e) => {
+              e.preventDefault();
+              dropEl.classList.remove('drag-over');
+              const tid = e.dataTransfer.getData('text/plain') || draggedTileId;
+              if (tid) executePlayTile(currentUser.uid, tid, item.side);
+            });
+
+            rowEl.appendChild(dropEl);
+          } else {
+            const t = item.data;
+            // Doubles are placed crosswise (vertical), non-doubles lie along the chain (horizontal)
+            const orientation = t.isDouble ? 'vertical' : 'horizontal';
+            const sizeClasses = t.isDouble
+              ? 'w-9 h-16 sm:w-11 sm:h-20'
+              : 'w-16 h-9 sm:w-20 sm:h-11';
+            const tileEl = createDominoElement(t.leftVal, t.rightVal, orientation, sizeClasses);
+            rowEl.appendChild(tileEl);
+          }
+        });
+
+        chainWrapper.appendChild(rowEl);
+      });
+
+      stage.appendChild(chainWrapper);
+
+      // Auto-scale stage if chain grows beyond viewport bounds
+      requestAnimationFrame(() => {
+        const vw = viewport.clientWidth - 24;
+        const vh = viewport.clientHeight - 60;
+        const sw = chainWrapper.scrollWidth || 1;
+        const sh = chainWrapper.scrollHeight || 1;
+        const scale = Math.min(1, vw / sw, vh / sh);
+        stage.style.transform = `scale(${Math.max(0.55, scale)})`;
+      });
+    }
+
+    function renderPlayerHand(isMyTurn) {
+      const container = document.getElementById('my-hand-container');
+      container.innerHTML = '';
+
+      const myHand = roomState.hands[currentUser.uid] || [];
+      const pipTotal = getPipSum(myHand);
+      document.getElementById('my-pip-total').textContent = `(${pipTotal} pips)`;
+
+      // Check own floating emote
+      const myEmote = roomState.emotes && roomState.emotes[currentUser.uid];
+      if (myEmote && (Date.now() - myEmote.ts < 3500)) {
+        document.getElementById('my-seat-label').innerHTML = `Your Hand <span class="ml-1.5 px-2 py-0.5 rounded-full bg-white text-stone-950 font-bold text-xs">${escapeHtml(myEmote.text)}</span>`;
+      } else {
+        document.getElementById('my-seat-label').textContent = 'Your Hand';
+      }
+
+      const boardEmpty = roomState.board.length === 0;
+      const canPlayAny = isMyTurn && hasAnyValidMove(myHand, roomState.leftEnd, roomState.rightEnd, boardEmpty);
+      const boneyardLeft = (roomState.boneyard || []).length > 0;
+
+      // Toggle Draw / Pass / Hint controls
+      const drawBtn = document.getElementById('btn-draw-tile');
+      const passBtn = document.getElementById('btn-pass-turn');
+      const hintSpan = document.getElementById('play-instruction-hint');
+
+      if (!isMyTurn) {
+        drawBtn.classList.add('hidden');
+        passBtn.classList.add('hidden');
+        hintSpan.classList.remove('hidden');
+        hintSpan.textContent = 'Waiting for opponent...';
+      } else if (canPlayAny) {
+        drawBtn.classList.add('hidden');
+        passBtn.classList.add('hidden');
+        hintSpan.classList.remove('hidden');
+        hintSpan.textContent = selectedTileId
+          ? 'Tap highlighted end on the table to place!'
+          : 'Tap a glowing tile to select it';
+      } else if (boneyardLeft) {
+        drawBtn.classList.remove('hidden');
+        passBtn.classList.add('hidden');
+        hintSpan.classList.add('hidden');
+      } else {
+        drawBtn.classList.add('hidden');
+        passBtn.classList.remove('hidden');
+        hintSpan.classList.add('hidden');
+      }
+
+      // Auto-select single valid tile for smooth UX
+      const playableTiles = myHand.filter(t =>
+        getValidMovesForTile(t, roomState.leftEnd, roomState.rightEnd, boardEmpty).length > 0
+      );
+      if (isMyTurn && playableTiles.length === 1 && !selectedTileId) {
+        selectedTileId = playableTiles[0].id;
+      }
+
+      myHand.forEach((tile) => {
+        const validSides = isMyTurn
+          ? getValidMovesForTile(tile, roomState.leftEnd, roomState.rightEnd, boardEmpty)
+          : [];
+        const isPlayable = validSides.length > 0;
+        const isSelected = selectedTileId === tile.id && isPlayable;
+
+        const stateClass = !isMyTurn
+          ? ''
+          : isSelected
+            ? 'playable selected'
+            : isPlayable
+              ? 'playable'
+              : 'unplayable';
+
+        const el = createDominoElement(
+          tile.a,
+          tile.b,
+          'vertical',
+          `w-11 h-20 sm:w-12 sm:h-22 shrink-0 ${stateClass}`
+        );
+
+        if (isPlayable) {
+          el.draggable = true;
+          el.addEventListener('dragstart', (e) => {
+            draggedTileId = tile.id;
+            selectedTileId = tile.id;
+            e.dataTransfer.setData('text/plain', tile.id);
+            renderBoardChain(true);
+          });
+
+          el.addEventListener('click', () => {
+            // If tile only fits on ONE side (or both ends have identical value), play immediately on second tap or if selected
+            const sameEndValues = roomState.leftEnd === roomState.rightEnd;
+            if (selectedTileId === tile.id && (validSides.length === 1 || sameEndValues)) {
+              executePlayTile(currentUser.uid, tile.id, validSides[0]);
+            } else {
+              selectedTileId = tile.id;
+              sfx.playDraw();
+              renderBoardChain(true);
+              renderPlayerHand(true);
+            }
+          });
+        }
+
+        container.appendChild(el);
+      });
+    }
+
+    function renderRoundSummaryModal() {
+      const modal = document.getElementById('modal-round-summary');
+      if (roomState.status !== 'round_over' && roomState.status !== 'match_over') {
+        modal.classList.add('hidden');
+        return;
+      }
+
+      if (modal.classList.contains('hidden')) {
+        sfx.playRoundWin();
+      }
+      modal.classList.remove('hidden');
+
+      const summary = roomState.roundSummary || {};
+      const isMatchOver = roomState.status === 'match_over';
+      const isHost = roomState.hostUid === currentUser.uid;
+
+      document.getElementById('summary-badge').textContent = isMatchOver ? '🏆 Match Champion' : `Round ${roomState.roundNumber} Complete`;
+      document.getElementById('summary-title').textContent = isMatchOver
+        ? `${summary.matchWinnerName} Wins the Match!`
+        : `${summary.winnerName} Wins Round!`;
+      document.getElementById('summary-subtitle').textContent = summary.reason === 'blocked'
+        ? `Board locked! Lowest pip count wins +${summary.pointsEarned} pts.`
+        : `Domino! Earned +${summary.pointsEarned} pts from remaining hands.`;
+
+      const breakdown = document.getElementById('summary-breakdown');
+      breakdown.innerHTML = roomState.players.map((p) => {
+        const pipInfo = (summary.pipCounts || []).find(pc => pc.uid === p.uid);
+        const remPips = pipInfo ? pipInfo.pips : 0;
+        const isWinner = p.uid === summary.winnerUid;
+        return `
+          <div class="flex items-center justify-between py-1.5 px-2 rounded-lg ${isWinner ? 'bg-amber-500/15 border border-amber-500/30' : ''}">
+            <div>
+              <span class="text-sm font-bold text-white">${escapeHtml(p.name)}</span>
+              <span class="block text-[11px] text-stone-400">Remaining hand: ${remPips} pips</span>
+            </div>
+            <div class="text-right">
+              <span class="text-base font-extrabold text-amber-400">${p.score}</span>
+              <span class="text-[10px] text-stone-400 block">/ ${roomState.targetScore} pts</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('summary-host-actions').classList.toggle('hidden', !isHost);
+      document.getElementById('summary-guest-wait').classList.toggle('hidden', isHost);
+      document.getElementById('btn-next-round').textContent = isMatchOver ? 'Play New Match' : 'Deal Next Round';
+    }
+
+    // =========================================================================
+    // 9. UTILITIES & EVENT LISTENERS
+    // =========================================================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colorClass = type === 'error'
+        ? 'bg-rose-950/95 border-rose-500 text-rose-100'
+        : 'bg-stone-900/95 border-amber-400 text-amber-100';
+      toast.className = `px-4 py-2 rounded-full border text-xs font-semibold shadow-xl transition-all duration-300 ${colorClass}`;
+      toast.textContent = msg;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Bind DOM Events
+    document.getElementById('btn-create-room').addEventListener('click', createRoom);
+    document.getElementById('btn-join-room').addEventListener('click', joinRoom);
+    document.getElementById('input-room-code').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') joinRoom();
+    });
+
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      if (!currentRoomCode) return;
+      const tempInput = document.createElement('input');
+      tempInput.value = currentRoomCode;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast(`Copied code: ${currentRoomCode}`);
+    });
+
+    document.getElementById('btn-add-bot').addEventListener('click', addBotPlayer);
+    document.getElementById('btn-start-game').addEventListener('click', startMatch);
+    document.getElementById('btn-leave-lobby').addEventListener('click', leaveRoom);
+    document.getElementById('btn-leave-game').addEventListener('click', leaveRoom);
+
+    document.getElementById('btn-draw-tile').addEventListener('click', () => {
+      if (currentUser) executeDrawTile(currentUser.uid);
+    });
+    document.getElementById('btn-pass-turn').addEventListener('click', () => {
+      if (currentUser) executePassTurn(currentUser.uid);
+    });
+    document.getElementById('btn-next-round').addEventListener('click', dealNextRound);
+
+    // Sound Mute Toggle
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      sfx.muted = !sfx.muted;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', sfx.muted);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', !sfx.muted);
+    });
+
+    // Rules Modal Toggle
+    document.getElementById('btn-rules').addEventListener('click', () => {
+      document.getElementById('modal-rules').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-rules').addEventListener('click', () => {
+      document.getElementById('modal-rules').classList.add('hidden');
+    });
+
+    // Quick Emote Bar
+    document.getElementById('btn-toggle-emotes').addEventListener('click', () => {
+      document.getElementById('emote-picker').classList.toggle('hidden');
+    });
+    document.querySelectorAll('.emote-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sendEmote(btn.dataset.emote);
+        document.getElementById('emote-picker').classList.add('hidden');
+      });
+    });
+
+    // Re-scale board on window resize
+    window.addEventListener('resize', () => {
+      if (roomState && roomState.status === 'playing' && currentUser) {
+        const activePlayer = roomState.players[roomState.turnIndex];
+        renderBoardChain(activePlayer && activePlayer.uid === currentUser.uid);
+      }
+    });
+
+    // Boot Firebase Multiplayer
+    initFirebase();
+  </script>
+</body>
+</html>
